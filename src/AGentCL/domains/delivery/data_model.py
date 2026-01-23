@@ -27,7 +27,7 @@ class StoreProduct(BaseModel):
     store_name: str = Field(description="Store name")
     price: float = Field(description="Product price")
     quantity: int = Field(default=1, description="Product quantity")
-    attributes: str = Field(default="", description="Product attributes")
+    attributes: Union[str, List[str]] = Field(default="", description="Product attributes (string or list)")
     tags: List[str] = Field(default_factory=list, description="Product tags")
 
     def __repr__(self):
@@ -39,6 +39,20 @@ class StoreProduct(BaseModel):
                 f"quantity={self.quantity}, "
                 f"price={self.price}, "
                 f"tags={self.tags})")
+
+
+class OrderProduct(BaseModel):
+    """Product in an order (simplified structure)."""
+
+    product_id: str = Field(description="Product ID")
+    price: float = Field(description="Product price")
+    quantity: int = Field(default=1, description="Product quantity")
+    attributes: Union[str, List[str]] = Field(default="", description="Product attributes")
+    # Optional fields that may or may not be present
+    name: Optional[str] = Field(default=None, description="Product name")
+    store_id: Optional[str] = Field(default=None, description="Store ID")
+    store_name: Optional[str] = Field(default=None, description="Store name")
+    tags: Optional[List[str]] = Field(default=None, description="Product tags")
 
 
 class Store(BaseModel):
@@ -76,14 +90,14 @@ class Order(BaseModel):
     user_id: str = Field(description="User ID")
     store_id: str = Field(description="Store ID")
     location: Location = Field(description="Delivery location")
-    dispatch_time: str = Field(description="Dispatch time")
-    shipping_time: float = Field(description="Shipping time in minutes")
-    delivery_time: str = Field(description="Delivery time")
+    dispatch_time: str = Field(default="", description="Dispatch time")
+    shipping_time: Optional[float] = Field(default=None, description="Shipping time in minutes")
+    delivery_time: str = Field(default="", description="Delivery time")
     total_price: float = Field(description="Total price")
     create_time: str = Field(description="Order creation time")
     update_time: str = Field(description="Order update time")
     note: str = Field(default="", description="Order note")
-    products: List[StoreProduct] = Field(description="Ordered products")
+    products: List[OrderProduct] = Field(description="Ordered products")
     status: str = Field(description="Order status")
 
     def __repr__(self):
@@ -123,6 +137,27 @@ class DeliveryDB(DB):
     orders: Dict[str, Order] = Field(
         default_factory=dict,
         description="Dictionary of orders indexed by order ID"
+    )
+    # Additional fields from task initialization data
+    time: Optional[str] = Field(
+        default=None,
+        description="Current time"
+    )
+    user_id: Optional[str] = Field(
+        default=None,
+        description="Current user ID"
+    )
+    weather: Optional[List[Dict[str, Any]]] = Field(
+        default=None,
+        description="Weather information"
+    )
+    location: Optional[List[Dict[str, Any]]] = Field(
+        default=None,
+        description="User location information"
+    )
+    user_historical_behaviors: Optional[Dict[str, Any]] = Field(
+        default=None,
+        description="User historical behavior data"
     )
 
     def get_statistics(self) -> dict[str, Any]:

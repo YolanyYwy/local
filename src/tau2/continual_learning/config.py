@@ -41,7 +41,7 @@ class GRPOConfig:
     """Temperature for user simulator model (fixed, not trainable)"""
 
     # GRPO hyperparameters
-    num_samples_per_prompt: int = 4
+    num_samples_per_prompt: int = 2
     """Number of response trajectories to generate per prompt"""
 
     kl_coef: float = 0.1
@@ -151,7 +151,7 @@ class GRPOConfig:
             raise ValueError(f"cl_algorithm must be one of {valid_algorithms}, got {self.cl_algorithm}")
 
         # Validate task order
-        valid_domains = ["airline", "retail", "telecom"]
+        valid_domains = ["airline", "retail", "telecom", "instore", "ota", "delivery"]
         for domain in self.task_order:
             if domain not in valid_domains:
                 raise ValueError(f"Invalid domain in task_order: {domain}. Must be one of {valid_domains}")

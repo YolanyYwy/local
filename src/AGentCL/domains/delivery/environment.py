@@ -1,7 +1,7 @@
 """Environment setup for the delivery domain."""
 
 from pathlib import Path
-from typing import Optional
+from typing import Any, Dict, Optional
 
 from AGentCL.data_model.tasks import Task
 from AGentCL.domains.delivery.data_model import DeliveryDB
@@ -15,12 +15,12 @@ from AGentCL.environment.environment import Environment
 from AGentCL.utils import load_file
 
 
-def get_environment(db: Optional[DeliveryDB] = None, solo_mode: bool = False) -> Environment:
+def get_environment(db: Optional[Dict[str, Any]] = None, solo_mode: bool = False) -> Environment:
     """
     Get the delivery domain environment.
 
     Args:
-        db: Optional database to use. If None, loads from default path.
+        db: Optional database dict (from task's agent_data). If None, creates empty db.
         solo_mode: Whether to run in solo mode (not supported for delivery)
 
     Returns:
@@ -29,10 +29,23 @@ def get_environment(db: Optional[DeliveryDB] = None, solo_mode: bool = False) ->
     if solo_mode:
         raise ValueError("Delivery domain does not support solo mode")
 
+    # Handle db as a dictionary (from task's agent_data)
     if db is None:
-        db = DeliveryDB.load(DELIVERY_DB_PATH)
+        db = {}
 
-    tools = DeliveryTools(db)
+    # Filter to only include valid DeliveryDB fields
+    db_dict = {k: v for k, v in db.items() if
+               k in ["stores", "orders", "time", "user_id", "weather", "location", "user_historical_behaviors"]}
+
+    # Ensure required fields have defaults
+    if "stores" not in db_dict:
+        db_dict["stores"] = {}
+    if "orders" not in db_dict:
+        db_dict["orders"] = {}
+
+    # Create DeliveryDB from dict
+    delivery_db = DeliveryDB.model_validate(db_dict)
+    tools = DeliveryTools(delivery_db)
 
     with open(DELIVERY_POLICY_PATH, "r", encoding="utf-8") as fp:
         policy = fp.read()

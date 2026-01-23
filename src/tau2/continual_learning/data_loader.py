@@ -59,6 +59,12 @@ class TaskDataLoader:
                 task_file = self.data_root / "retail" / "tasks.json"
             elif domain == "telecom":
                 task_file = self.data_root / "telecom" / "tasks_hard_300.json"
+            elif domain == "delivery":
+                task_file = self.data_root / "delivery" / "tasks.json"
+            elif domain == "instore":
+                task_file = self.data_root / "instore" / "tasks.json"
+            elif domain == "ota":
+                task_file = self.data_root / "ota" / "tasks.json"
             else:
                 raise ValueError(f"Unknown domain: {domain}")
 

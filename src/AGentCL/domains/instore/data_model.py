@@ -28,6 +28,7 @@ class ShopProduct(BaseModel):
     price: float = Field(description="Product price")
     quantity: int = Field(default=1, description="Product quantity")
     tags: List[str] = Field(default_factory=list, description="Product tags")
+    product_type: Optional[str] = Field(default=None, description="Product type (optional)")
 
     def __repr__(self):
         return (f"ShopProduct(shop_name={self.shop_name}, "
@@ -51,6 +52,8 @@ class Shop(BaseModel):
     book_price: float = Field(default=0.0, description="Seat booking price")
     enable_reservation: bool = Field(default=False, description="Whether service reservation is enabled")
     products: List[ShopProduct] = Field(default_factory=list, description="List of products")
+    category: Optional[str] = Field(default=None, description="Shop category (optional)")
+    shop_type: Optional[str] = Field(default=None, description="Shop type (optional)")
 
     def __repr__(self):
         products_repr = "\n".join(repr(p) for p in self.products)
@@ -164,6 +167,23 @@ class InstoreDB(DB):
     reservations: Dict[str, ReservationInfo] = Field(
         default_factory=dict,
         description="Dictionary of service reservations indexed by reservation ID"
+    )
+    # Additional fields from task initialization data
+    time: Optional[str] = Field(
+        default=None,
+        description="Current time"
+    )
+    user_id: Optional[str] = Field(
+        default=None,
+        description="Current user ID"
+    )
+    weather: Optional[List[Dict[str, Any]]] = Field(
+        default=None,
+        description="Weather information"
+    )
+    location: Optional[List[Dict[str, Any]]] = Field(
+        default=None,
+        description="User location information"
     )
 
     def get_statistics(self) -> dict[str, Any]:

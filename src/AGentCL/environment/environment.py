@@ -309,8 +309,13 @@ class Environment:
 
         if initialization_data is not None:
             if initialization_data.agent_data is not None:
+                if self.tools is None:
+                    raise ValueError("Cannot update agent data: tools not initialized")
                 self.tools.update_db(initialization_data.agent_data)
-            if initialization_data.user_data is not None:
+            if initialization_data.user_data is not None and initialization_data.user_data:
+                # Only update user_tools if user_data is not empty
+                if self.user_tools is None:
+                    raise ValueError("Cannot update user data: user_tools not initialized")
                 self.user_tools.update_db(initialization_data.user_data)
 
         if initialization_actions is not None:

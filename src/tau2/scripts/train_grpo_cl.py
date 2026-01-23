@@ -182,7 +182,7 @@ def parse_args():
         type=str,
         nargs="+",
         default=["airline", "retail", "telecom"],
-        choices=["airline", "retail", "telecom"],
+        choices=["airline", "retail", "telecom", "instore", "ota", "delivery"],
         help="Order of tasks/domains for sequential training",
     )
     parser.add_argument(

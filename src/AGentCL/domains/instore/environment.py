@@ -1,7 +1,7 @@
 """Environment setup for the instore domain."""
 
 from pathlib import Path
-from typing import Optional
+from typing import Any, Dict, Optional
 
 from AGentCL.data_model.tasks import Task
 from AGentCL.domains.instore.data_model import InstoreDB
@@ -15,12 +15,12 @@ from AGentCL.environment.environment import Environment
 from AGentCL.utils import load_file
 
 
-def get_environment(db: Optional[InstoreDB] = None, solo_mode: bool = False) -> Environment:
+def get_environment(db: Optional[Dict[str, Any]] = None, solo_mode: bool = False) -> Environment:
     """
     Get the instore domain environment.
 
     Args:
-        db: Optional database to use. If None, loads from default path.
+        db: Optional database dict (from task's agent_data). If None, creates empty db.
         solo_mode: Whether to run in solo mode (not supported for instore)
 
     Returns:
@@ -29,10 +29,27 @@ def get_environment(db: Optional[InstoreDB] = None, solo_mode: bool = False) -> 
     if solo_mode:
         raise ValueError("Instore domain does not support solo mode")
 
+    # Handle db as a dictionary (from task's agent_data)
     if db is None:
-        db = InstoreDB.load(INSTORE_DB_PATH)
+        db = {}
 
-    tools = InstoreTools(db)
+    # Filter to only include valid InstoreDB fields
+    db_dict = {k: v for k, v in db.items() if
+               k in ["shops", "orders", "reservations", "books", "time", "user_id", "weather", "location"]}
+
+    # Ensure required fields have defaults
+    if "shops" not in db_dict:
+        db_dict["shops"] = {}
+    if "orders" not in db_dict:
+        db_dict["orders"] = {}
+    if "books" not in db_dict:
+        db_dict["books"] = {}
+    if "reservations" not in db_dict:
+        db_dict["reservations"] = {}
+
+    # Create InstoreDB from dict
+    instore_db = InstoreDB.model_validate(db_dict)
+    tools = InstoreTools(instore_db)
 
     with open(INSTORE_POLICY_PATH, "r", encoding="utf-8") as fp:
         policy = fp.read()

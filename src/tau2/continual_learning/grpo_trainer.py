@@ -511,7 +511,11 @@ class GRPOTrainer:
             Environment instance
         """
         env_constructor = registry.get_env_constructor(domain)
-        return env_constructor()
+        env = env_constructor()
+        # Debug: check if tools is None
+        if env.tools is None:
+            raise ValueError(f"Environment for domain '{domain}' has tools=None. This should not happen.")
+        return env
 
     def _aggregate_metrics(self, metrics: dict) -> dict:
         """Aggregate metrics across GPUs.

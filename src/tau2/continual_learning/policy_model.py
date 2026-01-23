@@ -118,10 +118,23 @@ class LocalUserSimulator(UserSimulator):
                 skip_special_tokens=True
             )
 
+        # Clean up generated text
+        # Remove <think> tags and their content, but keep the actual response
+        import re
+        cleaned_text = generated_text.strip()
+
+        # Remove <think>...</think> blocks
+        cleaned_text = re.sub(r'<think>.*?</think>', '', cleaned_text, flags=re.DOTALL)
+
+        # If the response is empty after removing think tags, keep the original
+        # (this handles cases where the model only generates thinking)
+        if not cleaned_text.strip():
+            cleaned_text = generated_text.strip()
+
         # Create user message
         user_message = UserMessage(
             role="user",
-            content=generated_text.strip(),
+            content=cleaned_text.strip(),
             cost=0.0,  # No API cost
             usage=None,
             raw_data=None,
@@ -215,6 +228,45 @@ class PolicyLLMAgent(LLMAgent):
         self.temperature = temperature
         self.max_new_tokens = max_new_tokens
 
+    @property
+    def system_prompt(self) -> str:
+        """Generate system prompt with tool calling instructions."""
+        # Build tool descriptions
+        tool_descriptions = []
+        for tool in self.tools:
+            schema = tool.openai_schema
+            tool_descriptions.append(
+                f"- {schema['function']['name']}: {schema['function']['description']}\n"
+                f"  Parameters: {schema['function']['parameters']}"
+            )
+        tools_text = "\n".join(tool_descriptions)
+
+        return f"""You are a customer service agent that helps the user according to the policy provided below.
+
+In each turn you can either:
+- Send a message to the user
+- Make a tool call
+
+You CANNOT do both at the same time.
+
+## Available Tools:
+{tools_text}
+
+## Tool Calling Format:
+When you need to call a tool, output ONLY the tool call in this exact format:
+<tool_call>
+{{"name": "tool_name", "arguments": {{"param1": "value1", "param2": "value2"}}}}
+</tool_call>
+
+Do NOT include any other text when making a tool call.
+Do NOT include thinking or explanations.
+Do NOT use <think> tags.
+
+## Policy:
+{self.domain_policy}
+
+Remember: Be helpful, follow the policy, and use the correct format for tool calls."""
+
     def generate_next_message(
         self, message, state: LLMAgentState
     ) -> tuple[AssistantMessage, LLMAgentState]:
@@ -273,13 +325,99 @@ class PolicyLLMAgent(LLMAgent):
                 skip_special_tokens=True
             )
 
+        # Clean up generated text - remove <think> tags
+        import re
+        import json
+
+        cleaned_text = generated_text.strip()
+
+        # Remove <think>...</think> blocks
+        cleaned_text = re.sub(r'<think>.*?</think>', '', cleaned_text, flags=re.DOTALL)
+        cleaned_text = cleaned_text.strip()
+
+        # Try to parse tool calls from the generated text
+        tool_calls = None
+        final_content = cleaned_text
+
+        # First, look for <tool_call>...</tool_call> format (our custom format)
+        tool_call_pattern = r'<tool_call>\s*(\{.*?\})\s*</tool_call>'
+        tool_call_matches = re.findall(tool_call_pattern, cleaned_text, flags=re.DOTALL)
+
+        if tool_call_matches:
+            # Found tool call in our custom format
+            try:
+                tool_data = json.loads(tool_call_matches[0])
+                if "name" in tool_data and "arguments" in tool_data:
+                    # This is a valid tool call
+                    tool_name = tool_data["name"]
+                    tool_arguments = tool_data["arguments"]
+
+                    from AGentCL.data_model.message import ToolCall
+                    tool_calls = [ToolCall(
+                        id=f"call_{hash(tool_call_matches[0]) % 10000}",
+                        name=tool_name,
+                        arguments=tool_arguments,
+                        requestor="assistant"
+                    )]
+                    final_content = None  # No text content when it's a tool call
+            except (json.JSONDecodeError, Exception) as e:
+                # If parsing fails, treat as regular text
+                pass
+
+        # If no <tool_call> format found, try legacy JSON format
+        if not tool_calls:
+            # Look for JSON-formatted tool calls in the text
+            # Try to find JSON objects with "action" field
+            # Use a more flexible pattern that handles multiline JSON
+            try:
+                # Try to parse the entire cleaned text as JSON first
+                if cleaned_text.strip().startswith('{') and cleaned_text.strip().endswith('}'):
+                    tool_data = json.loads(cleaned_text.strip())
+                    if "action" in tool_data:
+                        # This is a tool call
+                        tool_name = tool_data.pop("action")
+                        tool_arguments = tool_data
+
+                        from AGentCL.data_model.message import ToolCall
+                        tool_calls = [ToolCall(
+                            id=f"call_{hash(cleaned_text) % 10000}",
+                            name=tool_name,
+                            arguments=tool_arguments,
+                            requestor="assistant"
+                        )]
+                        final_content = None  # No text content when it's a tool call
+            except (json.JSONDecodeError, Exception):
+                # If that fails, try to find JSON pattern in the text
+                json_pattern = r'\{[^{}]*"action"\s*:\s*"[^"]+"[^{}]*\}'
+                json_matches = re.findall(json_pattern, cleaned_text)
+
+                if json_matches:
+                    try:
+                        tool_data = json.loads(json_matches[0])
+                        if "action" in tool_data:
+                            # Remove the JSON from the content
+                            final_content = re.sub(json_pattern, '', cleaned_text).strip()
+
+                            # Extract tool name and arguments
+                            tool_name = tool_data.pop("action")
+                            tool_arguments = tool_data
+
+                            from AGentCL.data_model.message import ToolCall
+                            tool_calls = [ToolCall(
+                                id=f"call_{hash(json_matches[0]) % 10000}",
+                                name=tool_name,
+                                arguments=tool_arguments,
+                                requestor="assistant"
+                            )]
+                    except (json.JSONDecodeError, Exception):
+                        pass
+
         # Parse the generated text into AssistantMessage
-        # For simplicity, we'll create a text-only message
-        # In a full implementation, you'd parse tool calls from the generated text
+        # Note: According to orchestrator rules, a message cannot have both content and tool_calls
         assistant_message = AssistantMessage(
             role="assistant",
-            content=generated_text.strip(),
-            tool_calls=None,  # TODO: Parse tool calls from generated text
+            content=final_content if (final_content and not tool_calls) else None,
+            tool_calls=tool_calls,
         )
 
         state.messages.append(assistant_message)

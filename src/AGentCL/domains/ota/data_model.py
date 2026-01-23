@@ -219,19 +219,41 @@ class Train(BaseModel):
                 f"arrival_time={self.arrival_time})")
 
 
+class OrderProduct(BaseModel):
+    """Product in an OTA order."""
+
+    product_id: str = Field(description="Product ID")
+    price: float = Field(description="Product price")
+    quantity: int = Field(default=1, description="Product quantity")
+    # Optional fields for different order types
+    date: Optional[str] = Field(default=None, description="Date")
+    seat_type: Optional[str] = Field(default=None, description="Seat type (for train/flight)")
+    room_type: Optional[str] = Field(default=None, description="Room type (for hotel)")
+    ticket_type: Optional[str] = Field(default=None, description="Ticket type (for attraction)")
+
+
 class Order(BaseModel):
     """Generic order information."""
 
     order_id: str = Field(description="Order ID")
     order_type: str = Field(description="Order type (hotel/attraction/flight/train)")
     user_id: str = Field(description="User ID")
-    entity_id: str = Field(description="Entity ID (hotel/attraction/flight/train)")
-    product_id: str = Field(description="Product ID")
+    # Support both entity_id and store_id
+    entity_id: Optional[str] = Field(default=None, description="Entity ID (hotel/attraction/flight/train)")
+    store_id: Optional[str] = Field(default=None, description="Store ID")
+    product_id: Optional[str] = Field(default=None, description="Product ID (for simple orders)")
     quantity: int = Field(default=1, description="Quantity")
     total_price: float = Field(description="Total price")
     create_time: str = Field(description="Order creation time")
     update_time: str = Field(description="Order update time")
     status: str = Field(description="Order status")
+    # Additional optional fields
+    note: Optional[str] = Field(default="", description="Order note")
+    location: Optional[Any] = Field(default=None, description="Location")
+    dispatch_time: Optional[str] = Field(default=None, description="Dispatch time")
+    shipping_time: Optional[float] = Field(default=None, description="Shipping time")
+    delivery_time: Optional[str] = Field(default=None, description="Delivery time")
+    products: Optional[List[OrderProduct]] = Field(default=None, description="Ordered products")
 
     def __repr__(self):
         return (f"Order(order_id={self.order_id}, "
@@ -268,6 +290,23 @@ class OTADB(DB):
     orders: Dict[str, Order] = Field(
         default_factory=dict,
         description="Dictionary of orders indexed by order ID"
+    )
+    # Additional fields from task initialization data
+    time: Optional[str] = Field(
+        default=None,
+        description="Current time"
+    )
+    user_id: Optional[str] = Field(
+        default=None,
+        description="Current user ID"
+    )
+    weather: Optional[List[Dict[str, Any]]] = Field(
+        default=None,
+        description="Weather information"
+    )
+    location: Optional[List[Dict[str, Any]]] = Field(
+        default=None,
+        description="User location information"
     )
 
     def get_statistics(self) -> dict[str, Any]:

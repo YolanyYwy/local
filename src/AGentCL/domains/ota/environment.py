@@ -1,7 +1,7 @@
 """Environment setup for the ota domain."""
 
 from pathlib import Path
-from typing import Optional
+from typing import Any, Dict, Optional
 
 from AGentCL.data_model.tasks import Task
 from AGentCL.domains.ota.data_model import OTADB
@@ -15,12 +15,12 @@ from AGentCL.environment.environment import Environment
 from AGentCL.utils import load_file
 
 
-def get_environment(db: Optional[OTADB] = None, solo_mode: bool = False) -> Environment:
+def get_environment(db: Optional[Dict[str, Any]] = None, solo_mode: bool = False) -> Environment:
     """
     Get the ota domain environment.
 
     Args:
-        db: Optional database to use. If None, loads from default path.
+        db: Optional database dict (from task's agent_data). If None, creates empty db.
         solo_mode: Whether to run in solo mode (not supported for ota)
 
     Returns:
@@ -29,10 +29,29 @@ def get_environment(db: Optional[OTADB] = None, solo_mode: bool = False) -> Envi
     if solo_mode:
         raise ValueError("OTA domain does not support solo mode")
 
+    # Handle db as a dictionary (from task's agent_data)
     if db is None:
-        db = OTADB.load(OTA_DB_PATH)
+        db = {}
 
-    tools = OTATools(db)
+    # Filter to only include valid OTADB fields
+    db_dict = {k: v for k, v in db.items() if
+               k in ["orders", "hotels", "attractions", "flights", "trains", "time", "user_id", "weather", "location"]}
+
+    # Ensure required fields have defaults
+    if "hotels" not in db_dict:
+        db_dict["hotels"] = {}
+    if "attractions" not in db_dict:
+        db_dict["attractions"] = {}
+    if "flights" not in db_dict:
+        db_dict["flights"] = {}
+    if "trains" not in db_dict:
+        db_dict["trains"] = {}
+    if "orders" not in db_dict:
+        db_dict["orders"] = {}
+
+    # Create OTADB from dict
+    ota_db = OTADB.model_validate(db_dict)
+    tools = OTATools(ota_db)
 
     with open(OTA_POLICY_PATH, "r", encoding="utf-8") as fp:
         policy = fp.read()
